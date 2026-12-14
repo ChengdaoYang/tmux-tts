@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# tmux-tts shim: always run inside the project virtualenv.
+set -euo pipefail
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+root="$(dirname "$here")"
+py="$root/.venv/bin/python"
+if [ ! -x "$py" ]; then
+    echo "tmux-tts: missing virtualenv at $root/.venv (run: cd $root && uv sync)" >&2
+    exit 1
+fi
+exec "$py" -m tmux_tts.cli "$@"
