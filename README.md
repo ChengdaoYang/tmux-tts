@@ -61,6 +61,7 @@ free in the default tmux tables and unbound in Windows Terminal.
 | prefix | `v` | slow down −0.1× (repeatable) |
 | prefix | `e` | stop speech and clear the highlight (`prefix X` is an alias) |
 | prefix | `R` | read the pane's final Claude Code / pi reply |
+| prefix | `y` | read / skip code blocks (applies from the next reading) |
 
 `-r` repeats the action when the key is pressed again within `repeat-time`
 (500 ms). Note the usual tmux caveat: the *same* letter typed within 500 ms
@@ -80,9 +81,13 @@ after `prefix b`/`g`/`u`/`v` repeats it.
 | `@tts-key-slower` | `v` | prefix: slow down |
 | `@tts-key-stop` | `e` | prefix: stop and clear |
 | `@tts-key-reply` | `R` | prefix: read the agent reply |
+| `@tts-key-code` | `y` | prefix: read / skip code blocks |
+| `@tts-skip-code` | `off` | `on` skips code blocks (applies from the next reading) |
 
 Set them with `tmux set -g @tts-voice af_bella` **before** sourcing the plugin
-(or re-source afterwards).
+(or re-source afterwards). To make skipping code blocks your default, put
+`set -g @tts-skip-code on` in `~/.tmux.conf`; `prefix y` toggles it on the
+live server.
 
 ### IME note
 
@@ -137,12 +142,14 @@ second status line. Line 0 is the hint, line 1 is the session's normal status
 line, unchanged:
 
 ```
-[TTS 1.2x 3/12] a:pause  b:back  g:next  u:faster  v:slower  e:stop
+[TTS 1.2x 3/12] a:pause  b:back  g:next  u:faster  v:slower  e:stop  y:skip code
 ```
 
 The bracket is drawn in reverse video, the keys in the normal style. It reads
 `[TTS paused 1.2x 3/12]` with `a:play` while paused, and `[TTS loading]`
-until Kokoro has finished loading. The letters are read from the
+until Kokoro has finished loading. The last item is `y:skip code` when code
+blocks will be read and `y:read code` when they will be skipped (each label is
+the action the key performs). The letters are read from the
 `@tts-key-*` options when the line is drawn, so remapped keys show correctly.
 
 The line disappears one second after the document ends or you press
@@ -199,8 +206,10 @@ tmux key ──► bin/tmux-tts (bash) ──► tmux_tts.cli (stdlib + markdown
 `textprep.clean()` removes ANSI escapes, box-drawing/block glyphs, braille
 spinners and TUI bullets, joins lines hard-wrapped by a terminal, then parses
 the text with markdown-it-py: inline text is spoken, fenced and indented code
-become "code block skipped.", tables become "table skipped.", and bare URLs
-become "link".
+are read line by line by default (each non-blank line becomes one sentence,
+with a full stop added unless it ends in `.`, `!` or `?`), with
+`@tts-skip-code on` they become "code block skipped.", tables become "table
+skipped.", and bare URLs become "link".
 
 ### AI replies
 

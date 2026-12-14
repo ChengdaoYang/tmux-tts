@@ -19,6 +19,9 @@
 #   @tts-key-slower   prefix: speed -0.1x       (v, repeatable)
 #   @tts-key-stop     prefix: stop & clear      (e; prefix X is an alias)
 #   @tts-key-reply    prefix: read the AI reply (R)
+#   @tts-key-code     prefix: read/skip code blocks (y)
+#   @tts-skip-code    on = skip code blocks (default off; prefix y toggles;
+#                     applies from the next reading)
 #   @tts-hint-format  format of the hint line (see below; restyle freely)
 #   @tts-status       hint text, daemon-owned global option (do not set)
 #   @tts-paused       pause flag, daemon-owned global option (do not set)
@@ -29,10 +32,10 @@
 # prefix, the terminal/IME must be in English mode (same as prefix h/j/k/l).
 #
 # While a document plays, the speaking pane's session gets a second status
-# line: line 0 is the hint (speech state + keys), line 1 is the normal status
-# line, unchanged.  The line lasts 1 s after the document ends, so a new
-# document within that second keeps it.  Only that session is touched, and
-# while the line is up its panes are one row shorter.
+# line: line 0 is the hint (speech state + keys, including the current code
+# mode), line 1 is the normal status line, unchanged.  The line lasts 1 s after
+# the document ends, so a new document within that second keeps it.  Only that
+# session is touched, and while the line is up its panes are one row shorter.
 
 CURRENT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TTS="$CURRENT_DIR/bin/tmux-tts"
@@ -43,6 +46,7 @@ get_option() {
 
 tmux set-option -go @tts-voice af_heart
 tmux set-option -go @tts-speed 1.0
+tmux set-option -go @tts-skip-code off
 
 KEY_SPEAK="$(get_option @tts-key-speak)";     KEY_SPEAK="${KEY_SPEAK:-s}"
 KEY_TOGGLE="$(get_option @tts-key-toggle)";   KEY_TOGGLE="${KEY_TOGGLE:-a}"
@@ -52,6 +56,7 @@ KEY_FASTER="$(get_option @tts-key-faster)";   KEY_FASTER="${KEY_FASTER:-u}"
 KEY_SLOWER="$(get_option @tts-key-slower)";   KEY_SLOWER="${KEY_SLOWER:-v}"
 KEY_STOP="$(get_option @tts-key-stop)";       KEY_STOP="${KEY_STOP:-e}"
 KEY_REPLY="$(get_option @tts-key-reply)";     KEY_REPLY="${KEY_REPLY:-R}"
+KEY_CODE="$(get_option @tts-key-code)";       KEY_CODE="${KEY_CODE:-y}"
 
 tmux set-option -go @tts-key-speak "$KEY_SPEAK"
 tmux set-option -go @tts-key-toggle "$KEY_TOGGLE"
@@ -61,6 +66,7 @@ tmux set-option -go @tts-key-faster "$KEY_FASTER"
 tmux set-option -go @tts-key-slower "$KEY_SLOWER"
 tmux set-option -go @tts-key-stop "$KEY_STOP"
 tmux set-option -go @tts-key-reply "$KEY_REPLY"
+tmux set-option -go @tts-key-code "$KEY_CODE"
 
 # --- v1 cleanup: sticky tts table, prefix T, reader pane, status badge ----
 
@@ -92,8 +98,16 @@ if [ "${status_length:-}" = "150" ]; then
 fi
 
 # The hint line is a global user option so it can be restyled; -o keeps a
-# value the user already set.
-tmux set-option -go @tts-hint-format '#[reverse] [#{@tts-status}] #[noreverse]  #{@tts-key-toggle}:#{?#{@tts-paused},play,pause}  #{@tts-key-back}:back  #{@tts-key-forward}:next  #{@tts-key-faster}:faster  #{@tts-key-slower}:slower  #{@tts-key-stop}:stop'
+# value the user already set.  Migrate the old default (without the code
+# item) to the new one.
+OLD_HINT_FORMAT='#[reverse] [#{@tts-status}] #[noreverse]  #{@tts-key-toggle}:#{?#{@tts-paused},play,pause}  #{@tts-key-back}:back  #{@tts-key-forward}:next  #{@tts-key-faster}:faster  #{@tts-key-slower}:slower  #{@tts-key-stop}:stop'
+HINT_FORMAT="$OLD_HINT_FORMAT  #{@tts-key-code}:#{?#{==:#{@tts-skip-code},on},read code,skip code}"
+current_hint_format="$(get_option @tts-hint-format)"
+if [ "$current_hint_format" = "$OLD_HINT_FORMAT" ]; then
+    tmux set-option -g @tts-hint-format "$HINT_FORMAT"
+else
+    tmux set-option -go @tts-hint-format "$HINT_FORMAT"
+fi
 
 # --- copy mode: speak the selection, keep copy mode (the highlight needs it) ---
 
@@ -119,6 +133,9 @@ tmux bind-key -r "$KEY_FASTER" run-shell -b "$TTS ctl faster"
 tmux bind-key -r "$KEY_SLOWER" run-shell -b "$TTS ctl slower"
 tmux bind-key "$KEY_STOP" run-shell -b "$TTS ctl stop"
 tmux bind-key "$KEY_REPLY" run-shell -b "$TTS reply --pane #{pane_id}"
+tmux bind-key "$KEY_CODE" if-shell -F '#{==:#{@tts-skip-code},on}' \
+    'set-option -g @tts-skip-code off ; display-message "tts: code blocks will be read (from the next reading)"' \
+    'set-option -g @tts-skip-code on ; display-message "tts: code blocks will be skipped (from the next reading)"'
 
 # v1 kept prefix X for stop; keep it as an alias unless it is already bound.
 if [ "$KEY_STOP" != "X" ]; then

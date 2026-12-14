@@ -1,5 +1,8 @@
 """Turn terminal / markdown text into speakable plain text.
 
+Code blocks are read line by line by default; pass ``skip_code=True`` to
+replace them with a cue instead.  Tables are always skipped.
+
 This module is used by the fast command-line path, so it must never import
 torch, kokoro or soundcard.  spaCy is imported lazily (and only for
 :func:`split_sentences`, which the daemon uses).
@@ -178,7 +181,20 @@ def _inline_text(tok) -> str:
     return "".join(out)
 
 
-def render_markdown(text: str) -> str:
+def _code_text(code: str) -> str:
+    """One sentence per non-blank code line, so reading steps line by line."""
+    lines: list[str] = []
+    for raw in code.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        if line[-1] not in ".!?":
+            line += "."
+        lines.append(line)
+    return " ".join(lines)
+
+
+def render_markdown(text: str, *, skip_code: bool = False) -> str:
     md = _md()
     tokens = md.parse(text)
     parts: list[str] = []
@@ -192,7 +208,10 @@ def render_markdown(text: str) -> str:
         elif t == "list_item_close":
             list_depth = max(0, list_depth - 1)
         elif t in ("fence", "code_block"):
-            parts.append(" code block skipped. ")
+            if skip_code:
+                parts.append(" code block skipped. ")
+            else:
+                parts.append(" " + _code_text(tok.content) + " ")
         elif t == "table_open":
             depth = 0
             while i < n:
@@ -239,13 +258,17 @@ def collapse(text: str) -> str:
     return _WS_RE.sub(" ", text).strip()
 
 
-def clean(text: str) -> str:
-    """TUI + markdown text -> one speakable line."""
+def clean(text: str, *, skip_code: bool = False) -> str:
+    """TUI + markdown text -> one speakable line.
+
+    Code blocks are read line by line by default; ``skip_code=True`` replaces
+    each with "code block skipped." instead.
+    """
     if not text:
         return ""
     text = strip_tui(text)
     text = joiner_lines(text)
-    text = render_markdown(text)
+    text = render_markdown(text, skip_code=skip_code)
     text = replace_urls(text)
     return collapse(text)
 

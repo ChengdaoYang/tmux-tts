@@ -15,13 +15,44 @@ def test_markdown_emphasis_headers_and_backticks_stripped():
 
 
 def test_fenced_code_becomes_cue():
-    out = clean("Before.\n\n```python\nprint('hi')\n```\n\nAfter.")
+    out = clean("Before.\n\n```python\nprint('hi')\n```\n\nAfter.", skip_code=True)
     assert out == "Before. code block skipped. After."
 
 
 def test_indented_code_becomes_cue():
-    out = clean("Text.\n\n    x = 1\n    y = 2\n\nDone.")
+    out = clean("Text.\n\n    x = 1\n    y = 2\n\nDone.", skip_code=True)
     assert out == "Text. code block skipped. Done."
+
+
+def test_fenced_code_is_read_line_by_line_by_default():
+    out = clean("Before.\n\n```python\nx = 1\nprint('hi')\n```\n\nAfter.")
+    assert out == "Before. x = 1. print('hi'). After."
+
+
+def test_indented_code_is_read_line_by_line_by_default():
+    out = clean("Text.\n\n    x = 1\n    y = 2\n\nDone.")
+    assert out == "Text. x = 1. y = 2. Done."
+
+
+def test_blank_lines_inside_code_are_dropped():
+    out = clean("```\na = 1\n\n\nb = 2\n```")
+    assert out == "a = 1. b = 2."
+
+
+def test_code_line_punctuation_is_not_doubled():
+    out = clean("```\nDone.\nReally!\nWhy?\nplain\n```")
+    assert out == "Done. Really! Why? plain."
+
+
+def test_url_in_code_becomes_link():
+    out = clean("```\nsee https://example.com/x now\n```")
+    assert "http" not in out
+    assert out == "see link now."
+
+
+def test_split_sentences_on_code_gives_one_per_line():
+    out = clean("```python\nx = 1\nprint('hi')\n```")
+    assert split_sentences(out) == ["x = 1.", "print('hi')."]
 
 
 def test_table_becomes_cue():

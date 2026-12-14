@@ -34,7 +34,7 @@ from .screen import Runner, default_run
 log = logging.getLogger("tmux_tts.statusbar")
 
 LINGER = 1.0
-HINT_FORMAT = "#[reverse] [#{@tts-status}] #[noreverse]  #{@tts-key-toggle}:#{?#{@tts-paused},play,pause}  #{@tts-key-back}:back  #{@tts-key-forward}:next  #{@tts-key-faster}:faster  #{@tts-key-slower}:slower  #{@tts-key-stop}:stop"
+HINT_FORMAT = "#[reverse] [#{@tts-status}] #[noreverse]  #{@tts-key-toggle}:#{?#{@tts-paused},play,pause}  #{@tts-key-back}:back  #{@tts-key-forward}:next  #{@tts-key-faster}:faster  #{@tts-key-slower}:slower  #{@tts-key-stop}:stop  #{@tts-key-code}:#{?#{==:#{@tts-skip-code},on},read code,skip code}"
 
 
 @dataclass

@@ -54,6 +54,15 @@ def _opt(name: str, default: str = "") -> str:
     return value or default
 
 
+def _skip_code() -> bool:
+    return _opt("@tts-skip-code", "off").strip().lower() in (
+        "on",
+        "1",
+        "yes",
+        "true",
+    )
+
+
 def _current_pane() -> str:
     return _tmux("display-message", "-p", "#{pane_id}")
 
@@ -173,7 +182,7 @@ def _speak(
 
 def cmd_speak(args: argparse.Namespace) -> int:
     raw = args.text if args.text is not None else sys.stdin.read()
-    text = clean(raw)
+    text = clean(raw, skip_code=_skip_code())
     if not text:
         _message("tts: nothing to speak")
         return 0
@@ -192,7 +201,7 @@ def cmd_reply(args: argparse.Namespace) -> int:
     if not text:
         _message(HINT_NO_AGENT)
         return 1
-    cleaned = clean(text)
+    cleaned = clean(text, skip_code=_skip_code())
     if not cleaned:
         _message("tts: nothing to speak")
         return 0

@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import time
 
 import pytest
+
+from tmux_tts.statusbar import HINT_FORMAT
 
 pytestmark = pytest.mark.skipif(
     shutil.which("tmux") is None, reason="tmux is not installed"
@@ -146,3 +149,64 @@ def test_hint_format_renders_the_state_and_keys(server):
 
     server.run(["set-option", "-g", "@tts-paused", "1"])
     assert "a:play" in server.render(fmt)
+
+    assert "y:skip code" in rendered
+    server.run(["set-option", "-g", "@tts-skip-code", "on"])
+    skipped = server.render(fmt)
+    assert "y:read code" in skipped
+    assert "y:skip code" not in skipped
+
+
+OLD_HINT_FORMAT = (
+    "#[reverse] [#{@tts-status}] #[noreverse]  "
+    "#{@tts-key-toggle}:#{?#{@tts-paused},play,pause}  "
+    "#{@tts-key-back}:back  #{@tts-key-forward}:next  "
+    "#{@tts-key-faster}:faster  #{@tts-key-slower}:slower  "
+    "#{@tts-key-stop}:stop"
+)
+
+
+def test_code_skip_defaults_and_toggle_binding(server):
+    assert server.source_plugin().returncode == 0
+    assert server.show("@tts-skip-code") == "off"
+    assert server.show("@tts-key-code") == "y"
+    keys = server.run(["list-keys", "-T", "prefix", "y"]).stdout
+    assert "if-shell" in keys
+    assert "@tts-skip-code" in keys
+
+
+def test_code_toggle_binding_flips_the_option(server, tmp_path):
+    assert server.source_plugin().returncode == 0
+    keys = server.run(["list-keys", "-T", "prefix", "y"]).stdout
+    line = next(l for l in keys.splitlines() if l.startswith("bind-key"))
+    command = re.sub(r"^bind-key\s+-T\s+prefix\s+y\s+", "", line)
+    path = tmp_path / "bind-y.tmux"
+    path.write_text(command + "\n")
+    assert server.show("@tts-skip-code") == "off"
+    server.run(["source-file", str(path)])
+    assert server.show("@tts-skip-code") == "on"
+    server.run(["source-file", str(path)])
+    assert server.show("@tts-skip-code") == "off"
+
+
+def test_plugin_default_hint_format_matches_statusbar(server):
+    assert server.source_plugin().returncode == 0
+    assert server.show("@tts-hint-format") == HINT_FORMAT
+
+
+def test_old_hint_format_default_is_migrated(server):
+    server.run(["set-option", "-g", "@tts-hint-format", OLD_HINT_FORMAT])
+    assert server.source_plugin().returncode == 0
+    assert server.show("@tts-hint-format") == HINT_FORMAT
+
+
+def test_custom_hint_format_is_kept(server):
+    server.run(["set-option", "-g", "@tts-hint-format", "CUSTOM #{@tts-status}"])
+    assert server.source_plugin().returncode == 0
+    assert server.show("@tts-hint-format") == "CUSTOM #{@tts-status}"
+
+
+def test_preset_skip_code_is_kept(server):
+    server.run(["set-option", "-g", "@tts-skip-code", "on"])
+    assert server.source_plugin().returncode == 0
+    assert server.show("@tts-skip-code") == "on"
